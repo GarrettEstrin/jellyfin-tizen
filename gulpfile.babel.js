@@ -13,12 +13,11 @@ console.info('Using jellyfin-web from', WEB_DIR);
 
 const DISCARD_UNUSED_FONTS = !!process.env.DISCARD_UNUSED_FONTS;
 
-// G-Vault self-updater: on only when the build gives it an update server and a build number
-const GVAULT = process.env.GVAULT_UPDATE_URL && process.env.GVAULT_BUILD ? {
-    updateUrl: process.env.GVAULT_UPDATE_URL,
-    build: Number(process.env.GVAULT_BUILD),
-    versionName: process.env.GVAULT_VERSION_NAME || process.env.GVAULT_BUILD
-} : null;
+// G-Vault: GVAULT_CONFIG (JSON) is written into index.html as window.GVAULT, with updater.js after it. Without it the
+// build is plain upstream. GVAULT_SCRIPT_BASE is where tizen.js and updater.js are, seen from index.html: '../' in the
+// app package, 'gvault/' in the copy published on the server.
+const GVAULT = process.env.GVAULT_CONFIG ? JSON.parse(process.env.GVAULT_CONFIG) : null;
+const SCRIPT_BASE = process.env.GVAULT_SCRIPT_BASE || '../';
 
 const paths = {
     assets: {
@@ -116,7 +115,7 @@ function modifyIndex() {
 
             // inject tizen.js
             const tizen = this.createElement('script');
-            tizen.setAttribute('src', '../tizen.js');
+            tizen.setAttribute('src', SCRIPT_BASE + 'tizen.js');
             tizen.setAttribute('defer', '');
             injectTarget.insertBefore(tizen, apploader);
 
@@ -125,8 +124,13 @@ function modifyIndex() {
                 gvaultConfig.text = 'window.GVAULT=' + JSON.stringify(GVAULT) + ';';
                 injectTarget.insertBefore(gvaultConfig, apploader);
 
+                const websync = this.createElement('script');
+                websync.setAttribute('src', SCRIPT_BASE + 'websync.js');
+                websync.setAttribute('defer', '');
+                injectTarget.insertBefore(websync, apploader);
+
                 const updater = this.createElement('script');
-                updater.setAttribute('src', '../updater.js');
+                updater.setAttribute('src', SCRIPT_BASE + 'updater.js');
                 updater.setAttribute('defer', '');
                 injectTarget.insertBefore(updater, apploader);
             }

@@ -117,6 +117,18 @@
             });
         }
 
+        // The File object of a directory to read from (wgt-package is read-only)
+        var sourceDirs = {};
+        function sourceDir(path) {
+            if (!sourceDirs[path]) {
+                sourceDirs[path] = resolve(path, 'r').catch(function (e) {
+                    delete sourceDirs[path];
+                    throw e;
+                });
+            }
+            return sourceDirs[path];
+        }
+
         function stream(file, mode, encoding) {
             return new Promise(function (ok, fail) { file.openStream(mode, ok, fail, encoding || 'UTF-8'); });
         }
@@ -146,9 +158,13 @@
                 });
             },
             copy: function (from, to) {
-                return dir(parentOf(to)).then(function (parent) {
+                // copyTo must be called on a directory that contains the source (else "Source file should be
+                // subdirectory of"); the destination's directory must exist.
+                return dir(parentOf(to)).then(function () {
+                    return sourceDir(parentOf(from));
+                }).then(function (source) {
                     return new Promise(function (ok, fail) {
-                        parent.copyTo(from, to, true, ok, fail);
+                        source.copyTo(from, to, true, ok, fail);
                     });
                 });
             },
@@ -167,8 +183,10 @@
                         parent.deleteDirectory(parent.fullPath + '/' + nameOf(path), true, ok, fail);
                     });
                 }).then(function () {
-                    Object.keys(dirs).forEach(function (key) {
-                        if (key === path || key.indexOf(path + '/') === 0) delete dirs[key];
+                    [dirs, sourceDirs].forEach(function (cache) {
+                        Object.keys(cache).forEach(function (key) {
+                            if (key === path || key.indexOf(path + '/') === 0) delete cache[key];
+                        });
                     });
                 });
             },

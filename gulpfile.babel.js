@@ -13,6 +13,13 @@ console.info('Using jellyfin-web from', WEB_DIR);
 
 const DISCARD_UNUSED_FONTS = !!process.env.DISCARD_UNUSED_FONTS;
 
+// G-Vault self-updater: on only when the build gives it an update server and a build number
+const GVAULT = process.env.GVAULT_UPDATE_URL && process.env.GVAULT_BUILD ? {
+    updateUrl: process.env.GVAULT_UPDATE_URL,
+    build: Number(process.env.GVAULT_BUILD),
+    versionName: process.env.GVAULT_VERSION_NAME || process.env.GVAULT_BUILD
+} : null;
+
 const paths = {
     assets: {
         src: [
@@ -112,6 +119,17 @@ function modifyIndex() {
             tizen.setAttribute('src', '../tizen.js');
             tizen.setAttribute('defer', '');
             injectTarget.insertBefore(tizen, apploader);
+
+            if (GVAULT) {
+                const gvaultConfig = this.createElement('script');
+                gvaultConfig.text = 'window.GVAULT=' + JSON.stringify(GVAULT) + ';';
+                injectTarget.insertBefore(gvaultConfig, apploader);
+
+                const updater = this.createElement('script');
+                updater.setAttribute('src', '../updater.js');
+                updater.setAttribute('defer', '');
+                injectTarget.insertBefore(updater, apploader);
+            }
 
             return this;
         }))

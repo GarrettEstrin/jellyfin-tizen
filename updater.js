@@ -263,6 +263,7 @@
         setTimeout(check, FIRST_CHECK_DELAY);
         setInterval(check, CHECK_INTERVAL);
         setTimeout(syncWeb, WEB_SYNC_DELAY);
+        setTimeout(reportStatus, FIRST_CHECK_DELAY);
         setInterval(syncWeb, CHECK_INTERVAL);
     });
 
@@ -295,8 +296,18 @@
 
     function syncWeb() {
         var sync = window.GVaultWebSync;
-        if (syncing || !WEB_URL || !WEB_BUILD || !sync || typeof tizen === 'undefined' || !tizen.filesystem) return;
-        if (isPlaying()) return;
+        if (syncing) return;
+        var skip = !WEB_URL ? 'no webUrl' : !WEB_BUILD ? 'no webBuild' : !sync ? 'websync.js is not loaded' :
+            typeof tizen === 'undefined' || !tizen.filesystem ? 'no tizen.filesystem' : isPlaying() ? 'playing' : '';
+        if (skip) {
+            if (skip !== 'playing') {
+                localStorage.setItem('gvault.web.lastSync', JSON.stringify({
+                    state: 'skipped', why: skip, time: new Date().toISOString()
+                }));
+                reportStatus();
+            }
+            return;
+        }
         syncing = true;
         var started = Date.now();
         sync.createWebSync({
@@ -320,7 +331,39 @@
             }));
         }).then(function () {
             syncing = false;
+            reportStatus();
         });
+    }
+
+    // Tells the updater service (home network only) which builds this TV runs and how its web sync went, so they
+    // can be seen without a debugger: GET <updateUrl>/tizen/status.
+    var errors = [];
+    window.addEventListener('error', function (event) {
+        if (errors.length < 10) errors.push(String(event.message) + ' @ ' + event.filename + ':' + event.lineno);
+    });
+
+    function reportStatus() {
+        if (!UPDATE_URL) return;
+        var status = {
+            page: location.href,
+            shell: readJson('gvault.shell'),
+            webBuild: WEB_BUILD,
+            webVersionName: config.webVersionName || '',
+            cached: readJson('gvault.web'),
+            lastSync: readJson('gvault.web.lastSync'),
+            starting: readJson('gvault.web.starting'),
+            tizen: typeof tizen !== 'undefined' && !!tizen.filesystem,
+            webSync: !!window.GVaultWebSync,
+            errors: errors,
+            time: new Date().toISOString()
+        };
+        try {
+            fetch(UPDATE_URL + '/tizen/status', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(status)
+            }).catch(function () {});
+        } catch (e) { /* away from home */ }
     }
 
     // Opens a downloaded build that is newer than this page. False when there is none or it is not a good moment.
